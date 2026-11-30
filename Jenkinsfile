@@ -1,17 +1,15 @@
-// Defines a Declarative Pipeline
 pipeline {
-    // Runs this build on any available agent/executor in our Cloud Jenkins
     agent any
-
-    // Contains all the stages of our CI/CD process
     stages {
-        // Stage 1: Verify our Cloud Server specs
-        stage('Cloud Health Check') {
+        stage('1. Checkout Code') {
             steps {
-                // Prints a message in the Jenkins Console Output
-                echo 'Jenkins is running in the Cloud using ZERO laptop storage!'
-                
-                // Runs Linux shell commands on the Cloud Server (NOT your laptop)
+                echo 'Cloning repository from GitHub into the Agent Workspace...'
+                sh 'ls -la'
+            }
+        }
+        stage('2. Cloud Environment Check') {
+            steps {
+                echo 'Checking the Cloud Server hardware...'
                 sh 'uname -a'
                 sh 'df -h'
             }
