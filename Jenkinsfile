@@ -1,17 +1,25 @@
 pipeline {
     agent any
+
     stages {
-        stage('1. Checkout Code') {
+        stage('1. Declarative Check') {
             steps {
-                echo 'Cloning repository from GitHub into the Agent Workspace...'
-                sh 'ls -la'
+                echo 'Running standard Declarative steps...'
+                sh 'git --version'
             }
         }
-        stage('2. Cloud Environment Check') {
+
+        stage('2. Dynamic Logic (Hybrid)') {
             steps {
-                echo 'Checking the Cloud Server hardware...'
-                sh 'uname -a'
-                sh 'df -h'
+                echo 'Entering the script block for custom Groovy logic...'
+                script {
+                    def environmentName = "production"
+                    if (environmentName == "production") {
+                        echo "Deploying carefully to the ${environmentName} server!"
+                    } else {
+                        echo "Deploying to a test server."
+                    }
+                }
             }
         }
     }
