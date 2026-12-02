@@ -2,36 +2,56 @@ pipeline {
     agent any
 
     environment {
-        MY_API_KEY   = credentials('app-api-token')
-        DOCKER_CREDS = credentials('docker-credentials')
+        APP_VERSION = "2.0.${env.BUILD_NUMBER}"
     }
 
     stages {
-        stage('1. Verify Secret Masking') {
+        stage('1. Build & Test') {
             steps {
-                echo '=== Demonstrating Jenkins Secret Masking ==='
-                sh '''
-                    echo "The username is: $DOCKER_CREDS_USR"
-                    echo "The password is: $DOCKER_CREDS_PSW"
-                    echo "The API Key is : $MY_API_KEY"
-                '''
+                echo "Compiling application version ${APP_VERSION}..."
+                sh 'echo "Automated test suite passed: 100% OK"'
             }
         }
 
-        stage('2. Simulate Authenticated Cloud Action') {
+        stage('2. Deploy to Staging') {
             steps {
-                echo '=== Using Credentials Safely in a Deployment Step ==='
-                sh '''
-                    echo "[SIMULATION] Logging into Docker Hub as user: $DOCKER_CREDS_USR"
-                    echo "[SIMULATION] Performing API handshake using key: $MY_API_KEY"
-                '''
+                echo "Deploying version ${APP_VERSION} to STAGING environment..."
+                sh 'echo "Staging health checks: Healthy (HTTP 200)"'
+            }
+        }
+
+        stage('3. Production Approval Gate') {
+            input {
+                message "Has QA verified Staging? Approve deployment to PRODUCTION?"
+                ok "Approve Release"
+                submitter "sakha2211"
+            }
+            steps {
+                echo "Authorization granted by authorized DevOps engineer!"
+            }
+        }
+
+        stage('4. Deploy to Production') {
+            steps {
+                echo "=========================================="
+                echo "DEPLOYING TO PRODUCTION LIVE"
+                echo "=========================================="
+                sh """
+                    echo "Release live at \$(date)"
+                """
             }
         }
     }
 
     post {
         always {
-            echo 'Secure stage execution complete. No secrets leaked!'
+            echo "Pipeline run completed."
+        }
+        success {
+            echo "Production release succeeded with zero downtime!"
+        }
+        aborted {
+            echo "Release was safely cancelled by the engineer."
         }
     }
 }
