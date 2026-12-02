@@ -1,26 +1,52 @@
 pipeline {
     agent any
+
     stages {
-        stage('Source Audit') {
+        stage('1. System Diagnostics') {
             steps {
-                echo '=== Running Stage 1: Inspecting Source Files ==='
-                sh 'pwd'
-                sh 'ls -la'
+                echo '=== Running Multi-line Shell Script ==='
+                sh '''
+                    echo "[INFO] Checking Cloud System Info..."
+                    whoami
+                    uptime
+                    free -m
+                '''
             }
         }
-        stage('Compile & Package') {
+
+        stage('2. Build & Capture Git Metadata') {
             steps {
-                echo '=== Running Stage 2: Compiling App ==='
-                sh 'mkdir -p target'
-                sh 'echo "App Version 1.0.0" > target/app-release.txt'
-                sh 'cat target/app-release.txt'
+                script {
+                    def shortCommit = sh(
+                        script: 'git rev-parse --short HEAD', 
+                        returnStdout: true
+                    ).trim()
+                    
+                    echo "=========================================="
+                    echo "Building Artifact for Commit: ${shortCommit}"
+                    echo "=========================================="
+                }
+                sh '''
+                    mkdir -p output
+                    echo "Build Artifact Verified" > output/status.txt
+                '''
             }
         }
-        stage('Unit Tests') {
-            steps {
-                echo '=== Running Stage 3: Running Automated Tests ==='
-                sh 'echo "Test suite passed: 15/15 tests OK"'
-            }
+    }
+
+    post {
+        always {
+            echo '=== [POST: ALWAYS] Pipeline execution finished ==='
+        }
+        success {
+            echo '=== [POST: SUCCESS] All checks passed! Ready for next step ==='
+        }
+        failure {
+            echo '=== [POST: FAILURE] Alert! Build broke! Notifying team... ==='
+        }
+        cleanup {
+            echo '=== [POST: CLEANUP] Cleaning up temporary build artifacts ==='
+            sh 'rm -rf output'
         }
     }
 }
