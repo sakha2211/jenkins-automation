@@ -1,20 +1,38 @@
-// Defines a Declarative Pipeline
 pipeline {
-    // Runs this build on any available agent/executor in our Cloud Jenkins
     agent any
 
-    // Contains all the stages of our CI/CD process
+    // Defines automated triggers for this pipeline
+    triggers {
+        // Trigger 1: Poll GitHub every 2 minutes for changes
+        pollSCM('H/2 * * * *')
+        
+        // Trigger 2: Also run automatically every midnight (00:00)
+        cron('H 0 * * *')
+    }
+
     stages {
-        // Stage 1: Verify our Cloud Server specs
-        stage('Cloud Health Check') {
+        stage('1. Build Trigger Info') {
             steps {
-                // Prints a message in the Jenkins Console Output
-                echo 'Jenkins is running in the Cloud using ZERO laptop storage!'
+                echo '=== Pipeline Triggered Automatically or via CLI! ==='
                 
-                // Runs Linux shell commands on the Cloud Server (NOT your laptop)
-                sh 'uname -a'
-                sh 'df -h'
+                // Print the current time on the Cloud Agent
+                sh 'date'
             }
+        }
+
+        stage('2. Source Code Status') {
+            steps {
+                script {
+                    def commitHash = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    echo "Processing Git Commit: ${commitHash}"
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            echo 'Build cycle completed successfully.'
         }
     }
 }
