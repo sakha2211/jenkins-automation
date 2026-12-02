@@ -1,42 +1,44 @@
 pipeline {
     agent any
 
-    parameters {
-        choice(name: 'ENVIRONMENT', choices: ['development', 'staging', 'production'], description: 'Where should this app be deployed?')
-        string(name: 'APP_VERSION', defaultValue: '1.0.0', description: 'Application release version tag')
-        booleanParam(name: 'SKIP_TESTS', defaultValue: false, description: 'Check this box to skip test execution')
+    environment {
+        APP_NAME        = 'cloud-payment-service'
+        DOCKER_REGISTRY = 'docker.io/sakha2211'
+        RELEASE_TAG     = "${APP_NAME}:v${env.BUILD_NUMBER}"
     }
 
     stages {
-        stage('1. Print Build Configuration') {
+        stage('1. Inspect Built-in Environment') {
             steps {
-                echo "=== Parameter Summary ==="
-                echo "Target Environment: ${params.ENVIRONMENT}"
-                echo "Deploying Version : ${params.APP_VERSION}"
-                echo "Skip Tests Flag   : ${params.SKIP_TESTS}"
+                echo "=== Jenkins Built-in Variables ==="
+                echo "Job Name      : ${env.JOB_NAME}"
+                echo "Build Number  : ${env.BUILD_NUMBER}"
+                echo "Workspace Path: ${env.WORKSPACE}"
+                echo "Build URL     : ${env.BUILD_URL}"
             }
         }
 
-        stage('2. Conditional Testing') {
+        stage('2. Build Container Artifact') {
+            environment {
+                BUILD_ENV = 'release-candidate'
+            }
             steps {
-                script {
-                    if (params.SKIP_TESTS) {
-                        echo "[WARN] Tests skipped by user configuration."
-                    } else {
-                        echo "[INFO] Running automated test suite for version ${params.APP_VERSION}..."
-                        sh 'echo "All unit tests passed successfully!"'
-                    }
-                }
+                echo "=== Custom Global & Stage Variables ==="
+                echo "App Name        : ${APP_NAME}"
+                echo "Target Image Tag: ${DOCKER_REGISTRY}/${RELEASE_TAG}"
+                echo "Build Stage Type: ${BUILD_ENV}"
+
+                sh '''
+                    echo "[BASH] Simulating Docker image build..."
+                    echo "[BASH] Full Image Name: $DOCKER_REGISTRY/$RELEASE_TAG"
+                '''
             }
         }
+    }
 
-        stage('3. Deploy') {
-            steps {
-                echo "Deploying version ${params.APP_VERSION} to [${params.ENVIRONMENT}] cloud server..."
-                sh """
-                    echo "Deployment to ${params.ENVIRONMENT} completed at \$(date)"
-                """
-            }
+    post {
+        always {
+            echo "Build #${env.BUILD_NUMBER} of ${env.JOB_NAME} completed."
         }
     }
 }
