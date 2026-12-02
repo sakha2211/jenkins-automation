@@ -1,52 +1,38 @@
 pipeline {
     agent any
 
+    // Defines automated triggers for this pipeline
+    triggers {
+        // Trigger 1: Poll GitHub every 2 minutes for changes
+        pollSCM('H/2 * * * *')
+        
+        // Trigger 2: Also run automatically every midnight (00:00)
+        cron('H 0 * * *')
+    }
+
     stages {
-        stage('1. System Diagnostics') {
+        stage('1. Build Trigger Info') {
             steps {
-                echo '=== Running Multi-line Shell Script ==='
-                sh '''
-                    echo "[INFO] Checking Cloud System Info..."
-                    whoami
-                    uptime
-                    free -m
-                '''
+                echo '=== Pipeline Triggered Automatically or via CLI! ==='
+                
+                // Print the current time on the Cloud Agent
+                sh 'date'
             }
         }
 
-        stage('2. Build & Capture Git Metadata') {
+        stage('2. Source Code Status') {
             steps {
                 script {
-                    def shortCommit = sh(
-                        script: 'git rev-parse --short HEAD', 
-                        returnStdout: true
-                    ).trim()
-                    
-                    echo "=========================================="
-                    echo "Building Artifact for Commit: ${shortCommit}"
-                    echo "=========================================="
+                    def commitHash = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    echo "Processing Git Commit: ${commitHash}"
                 }
-                sh '''
-                    mkdir -p output
-                    echo "Build Artifact Verified" > output/status.txt
-                '''
             }
         }
     }
 
     post {
         always {
-            echo '=== [POST: ALWAYS] Pipeline execution finished ==='
-        }
-        success {
-            echo '=== [POST: SUCCESS] All checks passed! Ready for next step ==='
-        }
-        failure {
-            echo '=== [POST: FAILURE] Alert! Build broke! Notifying team... ==='
-        }
-        cleanup {
-            echo '=== [POST: CLEANUP] Cleaning up temporary build artifacts ==='
-            sh 'rm -rf output'
+            echo 'Build cycle completed successfully.'
         }
     }
 }
