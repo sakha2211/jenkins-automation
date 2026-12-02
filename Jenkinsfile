@@ -1,38 +1,42 @@
 pipeline {
     agent any
 
-    // Defines automated triggers for this pipeline
-    triggers {
-        // Trigger 1: Poll GitHub every 2 minutes for changes
-        pollSCM('H/2 * * * *')
-        
-        // Trigger 2: Also run automatically every midnight (00:00)
-        cron('H 0 * * *')
+    parameters {
+        choice(name: 'ENVIRONMENT', choices: ['development', 'staging', 'production'], description: 'Where should this app be deployed?')
+        string(name: 'APP_VERSION', defaultValue: '1.0.0', description: 'Application release version tag')
+        booleanParam(name: 'SKIP_TESTS', defaultValue: false, description: 'Check this box to skip test execution')
     }
 
     stages {
-        stage('1. Build Trigger Info') {
+        stage('1. Print Build Configuration') {
             steps {
-                echo '=== Pipeline Triggered Automatically or via CLI! ==='
-                
-                // Print the current time on the Cloud Agent
-                sh 'date'
+                echo "=== Parameter Summary ==="
+                echo "Target Environment: ${params.ENVIRONMENT}"
+                echo "Deploying Version : ${params.APP_VERSION}"
+                echo "Skip Tests Flag   : ${params.SKIP_TESTS}"
             }
         }
 
-        stage('2. Source Code Status') {
+        stage('2. Conditional Testing') {
             steps {
                 script {
-                    def commitHash = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
-                    echo "Processing Git Commit: ${commitHash}"
+                    if (params.SKIP_TESTS) {
+                        echo "[WARN] Tests skipped by user configuration."
+                    } else {
+                        echo "[INFO] Running automated test suite for version ${params.APP_VERSION}..."
+                        sh 'echo "All unit tests passed successfully!"'
+                    }
                 }
             }
         }
-    }
 
-    post {
-        always {
-            echo 'Build cycle completed successfully.'
+        stage('3. Deploy') {
+            steps {
+                echo "Deploying version ${params.APP_VERSION} to [${params.ENVIRONMENT}] cloud server..."
+                sh """
+                    echo "Deployment to ${params.ENVIRONMENT} completed at \$(date)"
+                """
+            }
         }
     }
 }
