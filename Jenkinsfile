@@ -4,7 +4,7 @@ pipeline {
     environment {
         APP_NAME        = 'cloud-payment-service'
         DOCKER_REGISTRY = 'docker.io/sakha2211'
-        RELEASE_TAG     = "${APP_NAME}:v${env.BUILD_NUMBER}"
+        RELEASE_TAG     = "v${env.BUILD_NUMBER}"
     }
 
     stages {
@@ -25,15 +25,16 @@ pipeline {
             steps {
                 echo "=== Custom Global & Stage Variables ==="
                 echo "App Name        : ${APP_NAME}"
-                echo "Target Image Tag: ${DOCKER_REGISTRY}/${RELEASE_TAG}"
+                echo "Target Image Tag: ${DOCKER_REGISTRY}/${APP_NAME}:${RELEASE_TAG}"
                 echo "Build Stage Type: ${BUILD_ENV}"
 
                 sh '''
                     echo "[BASH] Simulating Docker image build..."
-                    echo "[BASH] Full Image Name: $DOCKER_REGISTRY/$RELEASE_TAG"
+                    echo "[BASH] Full Image Name: $DOCKER_REGISTRY/$APP_NAME:$RELEASE_TAG"
                 '''
             }
         }
+    }
 
     post {
         always {
