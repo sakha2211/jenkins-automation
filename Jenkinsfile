@@ -1,60 +1,47 @@
 pipeline {
     agent any
 
-    options {
-        timeout(time: 10, unit: 'MINUTES')
-        retry(1)
-    }
-
     stages {
-        stage('1. Build Application') {
+        stage('1. Build Release Artifact') {
             steps {
-                echo 'Compiling source code...'
-                sh 'mkdir -p build && echo "Compiled App v1.0" > build/app.bin'
+                echo '=== Compiling Application Package ==='
+                sh '''
+                    mkdir -p output/bin
+                    echo "Application Binary v1.0.${BUILD_NUMBER}" > output/bin/app.bin
+                    echo "Release Metadata: Generated at $(date)" > output/release-notes.txt
+                    ls -la output/bin/
+                '''
+
+                echo 'Stashing binary files for subsequent stages...'
+                stash name: 'compiled-app', includes: 'output/**'
             }
         }
 
-        stage('2. Parallel Quality Gates') {
-            parallel {
-                stage('Unit Tests') {
-                    steps {
-                        echo '[TEST-1] Running unit tests...'
-                        sh 'sleep 2 && echo "Unit tests: 25/25 passed!"'
-                    }
-                }
-                stage('Security Audit') {
-                    steps {
-                        echo '[TEST-2] Scanning for vulnerabilities...'
-                        sh 'sleep 2 && echo "Security scan: 0 critical vulnerabilities"'
-                    }
-                }
-                stage('Code Linting') {
-                    steps {
-                        echo '[TEST-3] Checking code style and formatting...'
-                        sh 'sleep 2 && echo "Linting passed: Code style clean!"'
-                    }
-                }
+        stage('2. Quality Verification') {
+            steps {
+                echo '=== Verifying Stashed Package ==='
+                sh 'rm -rf output'
+                unstash 'compiled-app'
+                sh '''
+                    echo "[VERIFY] Checking restored files:"
+                    cat output/bin/app.bin
+                    cat output/release-notes.txt
+                '''
             }
         }
 
-        stage('3. Production Deploy') {
-            when {
-                branch 'main'
-            }
+        stage('3. Archive Final Artifacts') {
             steps {
-                echo '=== Deploying to Live Production Server ==='
-                sh 'echo "Application deployed to production successfully!"'
+                echo '=== Archiving Release Files for Permanent Download ==='
+                archiveArtifacts artifacts: 'output/**', fingerprint: true
             }
         }
     }
 
     post {
         always {
-            echo 'Build complete. Performing deep workspace hygiene...'
+            echo 'Build and Archival process completed!'
             cleanWs()
-        }
-        success {
-            echo 'All parallel tests and deployment stages finished green!'
         }
     }
 }
