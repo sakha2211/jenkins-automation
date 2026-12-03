@@ -1,48 +1,60 @@
 pipeline {
-    agent none
+    agent any
+
+    options {
+        timeout(time: 10, unit: 'MINUTES')
+        retry(1)
+    }
 
     stages {
-        stage('1. Environment Audit') {
-            agent {
-                label 'built-in'
-            }
+        stage('1. Build Application') {
             steps {
-                echo '=== Running on Built-in Cloud Agent ==='
-                sh 'uname -a'
-                sh 'cat /etc/os-release | grep PRETTY_NAME'
+                echo 'Compiling source code...'
+                sh 'mkdir -p build && echo "Compiled App v1.0" > build/app.bin'
             }
         }
 
-        stage('2. Frontend Build (Node Simulation)') {
-            agent any
-            steps {
-                echo '=== Running Frontend Packaging Stage ==='
-                sh '''
-                    echo "[NODE-ENV] Building frontend static assets..."
-                    mkdir -p dist
-                    echo "<h1>DevOps Web App v1.0</h1>" > dist/index.html
-                    ls -la dist/
-                '''
+        stage('2. Parallel Quality Gates') {
+            parallel {
+                stage('Unit Tests') {
+                    steps {
+                        echo '[TEST-1] Running unit tests...'
+                        sh 'sleep 2 && echo "Unit tests: 25/25 passed!"'
+                    }
+                }
+                stage('Security Audit') {
+                    steps {
+                        echo '[TEST-2] Scanning for vulnerabilities...'
+                        sh 'sleep 2 && echo "Security scan: 0 critical vulnerabilities"'
+                    }
+                }
+                stage('Code Linting') {
+                    steps {
+                        echo '[TEST-3] Checking code style and formatting...'
+                        sh 'sleep 2 && echo "Linting passed: Code style clean!"'
+                    }
+                }
             }
         }
 
-        stage('3. Backend Compile Stage') {
-            agent any
+        stage('3. Production Deploy') {
+            when {
+                branch 'main'
+            }
             steps {
-                echo '=== Running Backend API Packaging Stage ==='
-                sh '''
-                    echo "[BACKEND-ENV] Compiling API microservice..."
-                    mkdir -p target
-                    echo "Microservice binary verified" > target/app.jar
-                    ls -la target/
-                '''
+                echo '=== Deploying to Live Production Server ==='
+                sh 'echo "Application deployed to production successfully!"'
             }
         }
     }
 
     post {
         always {
-            echo 'Distributed pipeline completed successfully across agents.'
+            echo 'Build complete. Performing deep workspace hygiene...'
+            cleanWs()
+        }
+        success {
+            echo 'All parallel tests and deployment stages finished green!'
         }
     }
 }
