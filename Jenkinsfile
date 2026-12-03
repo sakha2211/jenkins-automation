@@ -1,47 +1,28 @@
 pipeline {
     agent any
 
+    triggers {
+        githubPush()
+    }
+
     stages {
-        stage('1. Build Release Artifact') {
+        stage('1. Checkout & Audit') {
             steps {
-                echo '=== Compiling Application Package ==='
+                echo '=== [CAPSTONE] Webhook Triggered Build Started! ==='
+                echo "Processing commit: ${env.GIT_COMMIT}"
+                echo "Triggered on branch: ${env.GIT_BRANCH}"
+
                 sh '''
-                    mkdir -p output/bin
-                    echo "Application Binary v1.0.${BUILD_NUMBER}" > output/bin/app.bin
-                    echo "Release Metadata: Generated at $(date)" > output/release-notes.txt
-                    ls -la output/bin/
+                    echo "[AUDIT] Checking workspace contents:"
+                    ls -la
                 '''
-
-                echo 'Stashing binary files for subsequent stages...'
-                stash name: 'compiled-app', includes: 'output/**'
-            }
-        }
-
-        stage('2. Quality Verification') {
-            steps {
-                echo '=== Verifying Stashed Package ==='
-                sh 'rm -rf output'
-                unstash 'compiled-app'
-                sh '''
-                    echo "[VERIFY] Checking restored files:"
-                    cat output/bin/app.bin
-                    cat output/release-notes.txt
-                '''
-            }
-        }
-
-        stage('3. Archive Final Artifacts') {
-            steps {
-                echo '=== Archiving Release Files for Permanent Download ==='
-                archiveArtifacts artifacts: 'output/**', fingerprint: true
             }
         }
     }
 
     post {
         always {
-            echo 'Build and Archival process completed!'
-            cleanWs()
+            echo "Capstone Pipeline Build #${env.BUILD_NUMBER} completed."
         }
     }
 }
