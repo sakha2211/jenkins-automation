@@ -1,57 +1,48 @@
 pipeline {
-    agent any
-
-    environment {
-        APP_VERSION = "2.0.${env.BUILD_NUMBER}"
-    }
+    agent none
 
     stages {
-        stage('1. Build & Test') {
+        stage('1. Environment Audit') {
+            agent {
+                label 'built-in'
+            }
             steps {
-                echo "Compiling application version ${APP_VERSION}..."
-                sh 'echo "Automated test suite passed: 100% OK"'
+                echo '=== Running on Built-in Cloud Agent ==='
+                sh 'uname -a'
+                sh 'cat /etc/os-release | grep PRETTY_NAME'
             }
         }
 
-        stage('2. Deploy to Staging') {
+        stage('2. Frontend Build (Node Simulation)') {
+            agent any
             steps {
-                echo "Deploying version ${APP_VERSION} to STAGING environment..."
-                sh 'echo "Staging health checks: Healthy (HTTP 200)"'
+                echo '=== Running Frontend Packaging Stage ==='
+                sh '''
+                    echo "[NODE-ENV] Building frontend static assets..."
+                    mkdir -p dist
+                    echo "<h1>DevOps Web App v1.0</h1>" > dist/index.html
+                    ls -la dist/
+                '''
             }
         }
 
-        stage('3. Production Approval Gate') {
-            input {
-                message "Has QA verified Staging? Approve deployment to PRODUCTION?"
-                ok "Approve Release"
-                submitter "sakha2211"
-            }
+        stage('3. Backend Compile Stage') {
+            agent any
             steps {
-                echo "Authorization granted by authorized DevOps engineer!"
-            }
-        }
-
-        stage('4. Deploy to Production') {
-            steps {
-                echo "=========================================="
-                echo "DEPLOYING TO PRODUCTION LIVE"
-                echo "=========================================="
-                sh """
-                    echo "Release live at \$(date)"
-                """
+                echo '=== Running Backend API Packaging Stage ==='
+                sh '''
+                    echo "[BACKEND-ENV] Compiling API microservice..."
+                    mkdir -p target
+                    echo "Microservice binary verified" > target/app.jar
+                    ls -la target/
+                '''
             }
         }
     }
 
     post {
         always {
-            echo "Pipeline run completed."
-        }
-        success {
-            echo "Production release succeeded with zero downtime!"
-        }
-        aborted {
-            echo "Release was safely cancelled by the engineer."
+            echo 'Distributed pipeline completed successfully across agents.'
         }
     }
 }
