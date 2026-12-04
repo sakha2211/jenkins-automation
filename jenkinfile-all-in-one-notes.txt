@@ -1,0 +1,261 @@
+// =============================================================================
+// MASTER ALL-IN-ONE JENKINSFILE (MODULES 1 TO 6)
+// =============================================================================
+
+// MODULE 1 & 2: Declarative Root Definition
+pipeline {
+
+    // MODULE 1 & 2: Target Worker (Allocate any available Executor/Workspace)
+    agent any
+
+    // MODULE 3 & 6: Automated Triggers (Instant Webhook + Backup Polling)
+    triggers {
+        githubPush()               // Module 6.1: Instant push notifications from GitHub
+        pollSCM('H/5 * * * *')     // Module 3.1: Polls GitHub every 5 minutes as backup
+    }
+
+    // MODULE 3: Parameterized Builds (Dynamic User Inputs)
+    parameters {
+        choice(
+            name: 'DEPLOY_TARGET', 
+            choices: ['staging_and_prod', 'staging_only'], 
+            description: 'Choose deployment scope'
+        )
+        booleanParam(
+            name: 'RUN_SECURITY_SCAN', 
+            defaultValue: true, 
+            description: 'Check box to include security vulnerability scanning'
+        )
+    }
+
+    // MODULE 5: Global Pipeline Safety Limits
+    options {
+        timeout(time: 25, unit: 'MINUTES')  // Module 5.2: Abort if build hangs past 25 mins
+        retry(1)                            // Module 5.2: Auto-retry once if temporary glitch
+    }
+
+    // MODULE 3 & 4: Global Environment Variables & Encrypted Credentials
+    environment {
+        // Module 3.3: Custom Global Variables
+        APP_NAME        = 'cloud-devops-api'
+        DOCKER_HUB_USER = 'sakha2211'
+        STAGING_PORT    = '3001'
+        PROD_PORT       = '3000'
+
+        // Module 4.1 & 4.2: Jenkins Vault Encrypted Credentials (Masked automatically)
+        DOCKER_CREDS    = credentials('docker-credentials')
+        APP_SECRET_KEY  = credentials('app-api-token')
+    }
+
+    // =========================================================================
+    // PIPELINE STAGES (The Assembly Line)
+    // =========================================================================
+    stages {
+
+        // ---------------------------------------------------------------------
+        // STAGE 1: SYSTEM & METADATA AUDIT (Modules 1, 2, 3)
+        // ---------------------------------------------------------------------
+        stage('1. System & Metadata Audit') {
+            steps {
+                echo "=== [MODULE 1 & 3] Auditing Execution Environment ==="
+                // Module 3.3: Using Jenkins Built-in Environment Variables
+                echo "Job Name      : ${env.JOB_NAME}"
+                echo "Build Number  : #${env.BUILD_NUMBER}"
+                echo "Workspace Dir : ${env.WORKSPACE}"
+                echo "Current Branch: ${env.GIT_BRANCH}"
+
+                // Module 2.3: Multi-line Shell Script (sh ''' ... ''')
+                sh '''
+                    echo "[DIAGNOSTICS] Checking agent OS specs:"
+                    uname -a
+                    node -v
+                    docker --version
+                '''
+
+                // Module 2.1 & 2.3: Scripted Groovy block to capture command output
+                script {
+                    def shortCommit = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    echo "Triggered by Git Commit: ${shortCommit}"
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // STAGE 2: CI QUALITY GAUNTLET - LINT & UNIT TESTS (Module 6)
+        // ---------------------------------------------------------------------
+        stage('2. Code Lint & Unit Tests') {
+            steps {
+                echo '=== [MODULE 6.2] Running Continuous Integration (CI) Tests ==='
+                sh '''
+                    echo "[CI-LINT] Validating JavaScript syntax..."
+                    node -c server.js
+                    node -c server.test.js
+
+                    echo "[CI-TEST] Executing automated unit test suite..."
+                    node server.test.js
+                '''
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // STAGE 3: PARALLEL AUDITS & SECURITY SCANNING (Module 5)
+        // ---------------------------------------------------------------------
+        stage('3. Parallel Quality Gates') {
+            // Module 5.2: Running multiple tasks simultaneously to save time
+            parallel {
+                stage('Code Formatting Check') {
+                    steps {
+                        echo '[PARALLEL-1] Checking code styling rules...'
+                        sh 'sleep 1 && echo "Code style: Clean and verified."'
+                    }
+                }
+                stage('Vulnerability Scan') {
+                    // Module 5.2: Conditional Execution (Only run if user checked the box)
+                    when {
+                        expression { return params.RUN_SECURITY_SCAN == true }
+                    }
+                    steps {
+                        echo '[PARALLEL-2] Scanning dependencies for CVE vulnerabilities...'
+                        sh 'sleep 1 && echo "Security report: 0 critical vulnerabilities found."'
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // STAGE 4: IMMUTABLE DOCKER PACKAGING (Modules 4 & 6)
+        // ---------------------------------------------------------------------
+        stage('4. Docker Build & Tag') {
+            steps {
+                echo '=== [MODULE 6.3] Packaging Microservice into Docker Image ==='
+                script {
+                    def commit = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    
+                    // Module 6.3: Production-Grade Immutable Tagging Standard
+                    env.IMAGE_TAG = "${DOCKER_HUB_USER}/${APP_NAME}:v${env.BUILD_NUMBER}-${commit}"
+                    echo "Target Image Name: ${env.IMAGE_TAG}"
+                }
+
+                // Module 4.2 & 6.3: Safe credential usage + Docker container build
+                sh '''
+                    # Module 4.2: Demonstrating secret masking ($DOCKER_CREDS_PSW is masked as ****)
+                    echo "[AUTH] Authenticating as Docker user: $DOCKER_CREDS_USR"
+
+                    # Module 6.3: Baking our Dockerfile into a container image
+                    docker build -t $IMAGE_TAG .
+                '''
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // STAGE 5: ARTIFACT PRESERVATION & STASHING (Module 5)
+        // ---------------------------------------------------------------------
+        stage('5. Archive Release Notes') {
+            steps {
+                echo '=== [MODULE 5.3] Generating & Archiving Permanent Artifacts ==='
+                sh '''
+                    mkdir -p build-metadata
+                    echo "Built Image: $IMAGE_TAG" > build-metadata/release-info.txt
+                    echo "Built on: $(date)" >> build-metadata/release-info.txt
+                '''
+
+                // Module 5.3: Permanently archives the text file on Jenkins Controller UI
+                archiveArtifacts artifacts: 'build-metadata/**', fingerprint: true
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // STAGE 6: DEPLOY TO STAGING & SMOKE TEST (Module 6)
+        // ---------------------------------------------------------------------
+        stage('6. Deploy to Staging') {
+            steps {
+                echo "=== [MODULE 6.4] Deploying to Staging (Port ${STAGING_PORT}) ==="
+                sh '''
+                    # Stop previous staging container if running
+                    docker rm -f staging-app || true
+
+                    # Start new container
+                    docker run -d --name staging-app -p $STAGING_PORT:3000 $IMAGE_TAG
+                    sleep 2
+
+                    # Query internal Docker container IP to test health
+                    STAGING_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' staging-app)
+                    echo "[SMOKE TEST] Querying Staging at: http://$STAGING_IP:3000/"
+                    curl -s -f "http://${STAGING_IP}:3000/"
+                    echo ""
+                    echo "[SMOKE TEST] Staging container is Healthy (HTTP 200 OK)!"
+                '''
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // STAGE 7: PRODUCTION APPROVAL GATE (Module 4)
+        // ---------------------------------------------------------------------
+        stage('7. Production Gate Approval') {
+            // Module 5.2: Only prompt for production if main branch and user requested it
+            when {
+                branch 'main'
+                expression { return params.DEPLOY_TARGET == 'staging_and_prod' }
+            }
+            options {
+                timeout(time: 15, unit: 'MINUTES') // Cancel if ignored for 15 minutes
+            }
+            // Module 4.3: Pauses pipeline without consuming CPU and waits for authorized user
+            input {
+                message "Staging verified. Do you approve deployment of ${IMAGE_TAG} to LIVE PRODUCTION?"
+                ok "Approve & Deploy Live"
+                submitter "sankalp,sakha2211"
+            }
+            steps {
+                echo "Production release approved by authorized DevOps engineer!"
+            }
+        }
+
+        // ---------------------------------------------------------------------
+        // STAGE 8: LIVE PRODUCTION DEPLOYMENT (Module 6)
+        // ---------------------------------------------------------------------
+        stage('8. Deploy to Production') {
+            when {
+                branch 'main'
+                expression { return params.DEPLOY_TARGET == 'staging_and_prod' }
+            }
+            steps {
+                echo "=== [MODULE 6.4] DEPLOYING LIVE TO PRODUCTION (Port ${PROD_PORT}) ==="
+                sh '''
+                    docker rm -f prod-app || true
+                    docker run -d --name prod-app -p $PROD_PORT:3000 $IMAGE_TAG
+                    sleep 2
+
+                    PROD_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' prod-app)
+                    echo "[PRODUCTION HEALTH CHECK] Querying Production at: http://$PROD_IP:3000/"
+                    curl -s -f "http://${PROD_IP}:3000/"
+                    echo ""
+                    echo "=========================================================="
+                    echo "SUCCESS: PRODUCTION RELEASE IS LIVE AND SERVING TRAFFIC!"
+                    echo "=========================================================="
+                '''
+            }
+        }
+    }
+
+    // =========================================================================
+    // POST-BUILD ACTIONS (Modules 2, 5, 6)
+    // =========================================================================
+    post {
+        always {
+            echo "=== [POST: ALWAYS] Build #${env.BUILD_NUMBER} completed ==="
+            // Module 5.2: Wipes agent workspace so cloud disk never fills up
+            cleanWs()
+        }
+        success {
+            // Module 6: Simulated Team Notification (Slack / Email)
+            echo "=== [SLACK ALERT] SUCCESS: Pipeline finished cleanly for ${env.IMAGE_TAG}! ==="
+        }
+        failure {
+            echo "=== [SLACK ALERT] ERROR: Pipeline failed! Stopping rollout immediately. ==="
+        }
+        aborted {
+            echo "=== [SLACK ALERT] NOTICE: Build was safely cancelled at the approval gate. ==="
+        }
+    }
+}
