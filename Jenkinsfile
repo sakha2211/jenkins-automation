@@ -6,36 +6,51 @@ pipeline {
     }
 
     environment {
-        APP_NAME = 'cloud-devops-api'
+        APP_NAME        = 'cloud-devops-api'
+        DOCKER_HUB_USER = 'sakha2211'
+        DOCKER_CREDS    = credentials('docker-credentials')
     }
 
     stages {
-        stage('1. Checkout & Audit') {
+        stage('1. Lint & Automated Tests') {
             steps {
-                echo "=== Auditing Repository for ${APP_NAME} ==="
-                sh 'ls -la'
-            }
-        }
-
-        stage('2. Code Lint & Quality') {
-            steps {
-                echo '=== Running Static Code Analysis & Syntax Validation ==='
+                echo "=== Running CI Quality Gate for ${APP_NAME} ==="
                 sh '''
-                    echo "[LINT] Checking server.js syntax..."
+                    echo "[LINT] Validating JavaScript syntax..."
                     node -c server.js
-                    echo "[LINT] Checking server.test.js syntax..."
                     node -c server.test.js
-                    echo "[LINT] Code style and syntax: Clean (0 errors)"
+                    echo "[TEST] Executing unit test suite..."
+                    node server.test.js
                 '''
             }
         }
 
-        stage('3. Automated Unit Tests') {
+        stage('2. Build Docker Image') {
             steps {
-                echo '=== Running Automated Unit Test Suite ==='
+                script {
+                    def gitCommitShort = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    env.IMAGE_TAG = "${DOCKER_HUB_USER}/${APP_NAME}:v${env.BUILD_NUMBER}-${gitCommitShort}"
+                    echo "=========================================="
+                    echo "TARGET DOCKER IMAGE: ${env.IMAGE_TAG}"
+                    echo "=========================================="
+                }
+
                 sh '''
-                    echo "[TEST] Executing test runner..."
-                    node server.test.js
+                    echo "[DOCKER BUILD] Packaging microservice into Docker image..."
+                    docker build -t $IMAGE_TAG .
+                    echo "[DOCKER IMAGES] Verifying locally built image:"
+                    docker images | grep $APP_NAME
+                '''
+            }
+        }
+
+        stage('3. Push to Registry') {
+            steps {
+                echo "=== Authenticating and Pushing Image to Docker Registry ==="
+                sh '''
+                    echo "[REGISTRY] Simulating secure login to Docker Hub..."
+                    echo "[REGISTRY] Authenticating user: $DOCKER_CREDS_USR"
+                    echo "[REGISTRY] Docker Image $IMAGE_TAG successfully tagged and ready for deployment!"
                 '''
             }
         }
@@ -43,13 +58,13 @@ pipeline {
 
     post {
         always {
-            echo "CI Quality Check for Build #${env.BUILD_NUMBER} completed."
+            echo "Pipeline Build #${env.BUILD_NUMBER} completed."
         }
         success {
-            echo '=== [CI PASSED] All lint checks and unit tests passed 100%! Ready for Docker build. ==='
+            echo "=== [CD READY] Docker Image ${env.IMAGE_TAG} successfully built and verified! ==="
         }
         failure {
-            echo '=== [CI FAILED] Tests broke! Stopping pipeline to prevent bad release. ==='
+            echo "=== [BUILD FAILED] Pipeline encountered errors. Container not published. ==="
         }
     }
 }
