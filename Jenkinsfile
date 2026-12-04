@@ -48,13 +48,17 @@ pipeline {
 
         stage('3. Deploy to Staging') {
             steps {
-                echo "=== Deploying to Staging Environment on Port ${STAGING_PORT} ==="
+                echo "=== Deploying to Staging Environment ==="
                 sh '''
                     docker rm -f staging-app || true
                     docker run -d --name staging-app -p $STAGING_PORT:3000 $IMAGE_TAG
                     sleep 2
-                    echo "[SMOKE TEST] Performing automated health check on Staging..."
-                    curl -s -f http://localhost:$STAGING_PORT/ || (echo "Health check failed!" && exit 1)
+                    
+                    # Inspect container IP on the internal Docker network
+                    STAGING_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' staging-app)
+                    echo "[SMOKE TEST] Querying Staging container at IP: http://$STAGING_IP:3000/"
+                    
+                    curl -s -f "http://${STAGING_IP}:3000/"
                     echo ""
                     echo "[SMOKE TEST] Staging is Healthy and ready for QA inspection!"
                 '''
@@ -68,7 +72,7 @@ pipeline {
             input {
                 message "Staging passed all smoke tests. Approve deployment to PRODUCTION?"
                 ok "Approve & Deploy Live"
-                submitter "sakha2211"
+                submitter "sankalp"
             }
             steps {
                 echo "Deployment authorization granted by DevOps Lead!"
@@ -77,13 +81,16 @@ pipeline {
 
         stage('5. Deploy to Production') {
             steps {
-                echo "=== DEPLOYING TO LIVE PRODUCTION (Port ${PROD_PORT}) ==="
+                echo "=== DEPLOYING TO LIVE PRODUCTION ==="
                 sh '''
                     docker rm -f prod-app || true
                     docker run -d --name prod-app -p $PROD_PORT:3000 $IMAGE_TAG
                     sleep 2
-                    echo "[VERIFICATION] Testing live Production endpoint..."
-                    curl -s -f http://localhost:$PROD_PORT/
+                    
+                    PROD_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' prod-app)
+                    echo "[VERIFICATION] Testing live Production at IP: http://$PROD_IP:3000/"
+                    
+                    curl -s -f "http://${PROD_IP}:3000/"
                     echo ""
                     echo "=========================================="
                     echo "PRODUCTION RELEASE DEPLOYED SUCCESSFULLY!"
